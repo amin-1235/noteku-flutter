@@ -73,7 +73,7 @@ noteku/
 │   ├── api/
 │   │   ├── server.js + package.json  # entrypoint API mandiri (npm bcryptjs)
 │   │   ├── README.md
-│   │   └── data/{config.json,users.json,version.json}  # seed ain@noteku.com / password123
+│   │   └── data/{config.json,users.json,version.json}  # users.json kosong (tanpa akun bawaan)
 │   └── README.md
 ├── android/                          # manifest izin, network_security_config, FileProvider
 └── ../ulak_updater/                  # paket lokal installer APK (dipakai UpdateService)
@@ -233,8 +233,9 @@ Base URL API diatur saat kompilasi lewat `String.fromEnvironment('API_BASE_URL',
 
 Password memakai hash bcrypt dan token berupa JWT HS256 berisi `sub`, `email`,
 `nama`, `iat`, `exp`, `jti` (`exp` default 30 hari). Respons error memakai
-pesan berbahasa Indonesia. Akun seed: `ain@noteku.com` / `password123` di
-`server/api/data/users.json`. Jalankan lokal dengan `cd server && node server.js`
+pesan berbahasa Indonesia. `server/api/data/users.json` dimulai kosong tanpa
+akun bawaan; pengguna baru mendaftar lewat tombol **Daftar** di aplikasi atau
+`POST /v1/auth/register`. Jalankan lokal dengan `cd server && node server.js`
 (port 3000, atur `PORT` / `JWT_SECRET` lewat environment). Ada juga entrypoint
 API mandiri `server/api/server.js` (npm `bcryptjs`) yang membaca folder data
 yang sama.

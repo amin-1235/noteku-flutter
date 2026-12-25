@@ -40,17 +40,12 @@ tanpa membangun ulang APK.
   jadi perubahan konfigurasi langsung dilayani tanpa restart.
 - CORS terbuka (`*`) dan preflight `OPTIONS` didukung.
 
-## Akun seed
+## Akun terdaftar
 
-`data/users.json` sudah berisi satu akun contoh (password tersimpan sebagai
-hash bcrypt):
-
-| Nama | Email | Password |
-| --- | --- | --- |
-| Ain | `ain@noteku.com` | `password123` |
-
-> Ganti password/akun ini sebelum dipakai di produksi. Pendaftaran baru lewat
-> `POST /v1/auth/register` akan menambahkan pengguna ke `data/users.json`.
+Daftar akun dimulai kosong (`data/users.json` berisi `{"users":[]}`), tidak ada
+akun bawaan. Pengguna baru mendaftar lewat tombol **Daftar** di aplikasi atau
+`POST /v1/auth/register`; akun tersimpan sebagai hash bcrypt di
+`data/users.json`. Jangan menaruh password asli di repositori.
 
 ## Menjalankan
 
@@ -97,13 +92,14 @@ Uji cepat:
 curl http://127.0.0.1:3000/v1/health
 curl http://127.0.0.1:3000/v1/config
 
-curl -X POST http://127.0.0.1:3000/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"ain@noteku.com","password":"password123"}'
-
+# belum ada akun bawaan: daftar dulu akun baru
 curl -X POST http://127.0.0.1:3000/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"nama":"Budi","email":"budi@kampus.ac.id","password":"rahasia123"}'
+
+curl -X POST http://127.0.0.1:3000/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"budi@kampus.ac.id","password":"rahasia123"}'
 
 # ganti <TOKEN> dengan token hasil login/register
 curl http://127.0.0.1:3000/v1/auth/me -H 'Authorization: Bearer <TOKEN>'

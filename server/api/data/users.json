@@ -1,11 +1,3 @@
 {
-  "users": [
-    {
-      "id": "usr_ain_0001",
-      "nama": "Ain",
-      "email": "ain@noteku.com",
-      "passwordHash": "$2a$10$NYWB8.gzodLJmqMIrC.TseQYQUh.BDNaIP5jv/FrvLgB3jVzB0in.",
-      "createdAt": "2026-12-25T00:00:00.000Z"
-    }
-  ]
+  "users": []
 }
