@@ -23,6 +23,7 @@ class RemoteConfigFeatures {
     this.flashcardFlip = true,
     this.reminderV2 = true,
     this.darkModeDefault = false,
+    this.aiGeneration = true,
   });
 
   final bool quizFromPdf;
@@ -30,12 +31,16 @@ class RemoteConfigFeatures {
   final bool reminderV2;
   final bool darkModeDefault;
 
+  /// Enables creating quizzes and flashcards with the server AI endpoint.
+  final bool aiGeneration;
+
   factory RemoteConfigFeatures.fromJson(Map<String, dynamic> json) {
     return RemoteConfigFeatures(
       quizFromPdf: _asBool(json['quizFromPdf'], true),
       flashcardFlip: _asBool(json['flashcardFlip'], true),
       reminderV2: _asBool(json['reminderV2'], true),
       darkModeDefault: _asBool(json['darkModeDefault'], false),
+      aiGeneration: _asBool(json['aiGeneration'], true),
     );
   }
 
@@ -44,6 +49,7 @@ class RemoteConfigFeatures {
         'flashcardFlip': flashcardFlip,
         'reminderV2': reminderV2,
         'darkModeDefault': darkModeDefault,
+        'aiGeneration': aiGeneration,
       };
 }
 
@@ -52,17 +58,22 @@ class RemoteConfigFeatures {
 class RemoteConfigDefaults {
   const RemoteConfigDefaults({
     this.quizQuestionCount = 5,
+    this.aiFlashcardCount = 5,
     this.reminderTime = '19:00',
     this.maxMaterials = 50,
   });
 
   final int quizQuestionCount;
+
+  /// Default number of flashcards requested from the AI generator.
+  final int aiFlashcardCount;
   final String reminderTime;
   final int maxMaterials;
 
   factory RemoteConfigDefaults.fromJson(Map<String, dynamic> json) {
     return RemoteConfigDefaults(
       quizQuestionCount: _asInt(json['quizQuestionCount'], 5),
+      aiFlashcardCount: _asInt(json['aiFlashcardCount'], 5),
       reminderTime: _asString(json['reminderTime'], '19:00'),
       maxMaterials: _asInt(json['maxMaterials'], 50),
     );
@@ -70,6 +81,7 @@ class RemoteConfigDefaults {
 
   Map<String, dynamic> toJson() => {
         'quizQuestionCount': quizQuestionCount,
+        'aiFlashcardCount': aiFlashcardCount,
         'reminderTime': reminderTime,
         'maxMaterials': maxMaterials,
       };
@@ -80,7 +92,7 @@ class RemoteConfigDefaults {
 class RemoteConfigContent {
   const RemoteConfigContent({
     this.welcomeMessage = 'Siap belajar hari ini?',
-    this.bannerText = 'Kuis Otomatis dari PDF!',
+    this.bannerText = 'Kuis & Flashcard Otomatis dengan AI!',
     this.releaseNotes = '',
   });
 
@@ -97,7 +109,7 @@ class RemoteConfigContent {
       ),
       bannerText: _asString(
         json['bannerText'],
-        'Kuis Otomatis dari PDF!',
+        'Kuis & Flashcard Otomatis dengan AI!',
         allowEmpty: false,
       ),
       releaseNotes: _asString(json['releaseNotes'], '', allowEmpty: true),

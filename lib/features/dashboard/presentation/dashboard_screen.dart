@@ -7,9 +7,11 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/note_tile.dart';
 import '../../../core/widgets/quick_access_card.dart';
+import '../../../core/widgets/server_status_badge.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../shared/models/note.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../auth/data/auth_provider.dart';
 import '../../flashcards/presentation/flashcards_screen.dart';
 import '../../materials/presentation/upload_material_screen.dart';
 import '../../notes/presentation/note_detail_screen.dart';
@@ -139,13 +141,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final statsAsync = ref.watch(dashboardStatsProvider);
     final recentAsync = ref.watch(recentNotesProvider);
     final profileAsync = ref.watch(profileProvider);
+    final auth = ref.watch(authProvider);
     final showQuizBanner =
         remoteConfig.features.quizFromPdf && remoteConfig.ui.showBanner;
 
     final stats = statsAsync.valueOrNull;
     final profile = profileAsync.valueOrNull;
-    final name = profile?.nama ?? 'Ain';
-    final initial = profile?.initial ?? 'A';
+    // Signed-in accounts show the server-validated account name; guests use
+    // the local on-device profile.
+    final authUser = auth.isAuthenticated && !auth.isGuest ? auth.user : null;
+    final name = authUser?.nama ?? profile?.nama ?? 'Ain';
+    final initial = authUser?.initial ?? profile?.initial ?? 'A';
     final activeReminders = stats?.activeReminders ?? 0;
     final recentNotes = recentAsync.valueOrNull ?? const <Note>[];
 
@@ -163,7 +169,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 initial: initial,
                 badgeCount: activeReminders,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 10),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: ServerStatusBadge(),
+              ),
+              const SizedBox(height: 14),
               _buildGreeting(theme, name, remoteConfig.content.welcomeMessage),
               const SizedBox(height: 22),
               _buildStatsSection(
@@ -637,8 +648,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Widget _buildQuizBanner(ThemeData theme, String bannerText) {
     final isDark = theme.brightness == Brightness.dark;
-    const description = 'Ubah teks PDF materi jadi soal pilihan ganda dalam '
-        'sekejap, langsung di perangkat.';
+    const description = 'Ubah teks PDF materi jadi soal pilihan ganda dengan '
+        'AI, atau tetap buat kuis offline di perangkat.';
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(

@@ -1,20 +1,22 @@
 {
-  "configVersion": 1,
+  "configVersion": 2,
   "features": {
     "quizFromPdf": true,
     "flashcardFlip": true,
     "reminderV2": true,
-    "darkModeDefault": false
+    "darkModeDefault": false,
+    "aiGeneration": true
   },
   "defaults": {
     "quizQuestionCount": 10,
+    "aiFlashcardCount": 5,
     "reminderTime": "19:00",
     "maxMaterials": 50
   },
   "content": {
     "welcomeMessage": "Siap belajar hari ini?",
-    "bannerText": "Kuis Otomatis dari PDF!",
-    "releaseNotes": "Rilis 1.0.0: sinkronisasi konfigurasi dari server dan login akun NoteKu."
+    "bannerText": "Kuis & Flashcard Otomatis dengan AI!",
+    "releaseNotes": "Rilis 1.2.0: login lebih aman (validasi sesi, rate limit, ubah profil), indikator status server, serta pembuatan kuis dan flashcard dengan AI."
   },
   "ui": {
     "primaryColor": "#7C3AED",

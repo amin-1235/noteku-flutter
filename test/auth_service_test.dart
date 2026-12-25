@@ -182,11 +182,175 @@ void main() {
       final result =
           await service.register('Budi', 'budi@kampus.ac.id', 'rahasia123');
 
-      expect(captured!.url.toString(),
-          'http://api.noteku.test/v1/auth/register');
+      expect(
+          captured!.url.toString(), 'http://api.noteku.test/v1/auth/register');
       expect(result.user.nama, 'Budi');
       expect(await service.isLoggedIn(), isTrue);
       expect((await service.getStoredUser())?.nama, 'Budi');
+    });
+
+    test('fetchCurrentUser memanggil GET /v1/auth/me dengan Bearer token',
+        () async {
+      final exp =
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000;
+      final token = _jwtWithExp(exp);
+      FlutterSecureStorage.setMockInitialValues({
+        AuthService.tokenKey: token,
+      });
+      http.Request? captured;
+      final service = AuthService(
+        baseUrl: 'http://api.noteku.test',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'id': 'usr_ain_0001',
+                'nama': 'Ain Terbaru',
+                'email': 'ain@noteku.com',
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      final user = await service.fetchCurrentUser();
+
+      expect(captured, isNotNull);
+      expect(captured!.method, 'GET');
+      expect(captured!.url.toString(), 'http://api.noteku.test/v1/auth/me');
+      final authHeader = captured!.headers.entries
+          .firstWhere((entry) => entry.key.toLowerCase() == 'authorization')
+          .value;
+      expect(authHeader, 'Bearer $token');
+      expect(user.nama, 'Ain Terbaru');
+      expect(user.email, 'ain@noteku.com');
+    });
+
+    test('fetchCurrentUser meneruskan 401 sebagai sesi berakhir', () async {
+      final exp =
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000;
+      FlutterSecureStorage.setMockInitialValues({
+        AuthService.tokenKey: _jwtWithExp(exp),
+      });
+      final service = AuthService(
+        baseUrl: 'http://api.noteku.test',
+        client: MockClient((_) async => http.Response(
+              jsonEncode({'message': AuthService.sessionExpiredMessage}),
+              401,
+              headers: {'content-type': 'application/json'},
+            )),
+      );
+
+      await expectLater(
+        service.fetchCurrentUser(),
+        throwsA(
+          isA<AuthException>()
+              .having((error) => error.statusCode, 'statusCode', 401)
+              .having(
+                (error) => error.message,
+                'message',
+                AuthService.sessionExpiredMessage,
+              ),
+        ),
+      );
+    });
+
+    test('updateProfile mengirim PUT /v1/auth/profile dan memperbarui cache',
+        () async {
+      final exp =
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000;
+      final token = _jwtWithExp(exp);
+      FlutterSecureStorage.setMockInitialValues({
+        AuthService.tokenKey: token,
+        AuthService.userKey: jsonEncode({
+          'id': 'usr_ain_0001',
+          'nama': 'Ain',
+          'email': 'ain@noteku.com',
+        }),
+      });
+      http.Request? captured;
+      final service = AuthService(
+        baseUrl: 'http://api.noteku.test/',
+        client: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode({
+              'user': {
+                'id': 'usr_ain_0001',
+                'nama': 'Ain Baru',
+                'email': 'ain.baru@noteku.com',
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      final updated = await service.updateProfile(
+        nama: ' Ain Baru ',
+        email: ' Ain.Baru@Noteku.com ',
+      );
+
+      expect(captured!.method, 'PUT');
+      expect(
+        captured!.url.toString(),
+        'http://api.noteku.test/v1/auth/profile',
+      );
+      expect(jsonDecode(captured!.body), {
+        'nama': 'Ain Baru',
+        'email': 'ain.baru@noteku.com',
+      });
+      final authHeader = captured!.headers.entries
+          .firstWhere((entry) => entry.key.toLowerCase() == 'authorization')
+          .value;
+      expect(authHeader, 'Bearer $token');
+      expect(updated.nama, 'Ain Baru');
+      expect((await service.getStoredUser())?.email, 'ain.baru@noteku.com');
+    });
+
+    test('logout memberi tahu server dan tetap menghapus sesi lokal', () async {
+      final exp =
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000;
+      final token = _jwtWithExp(exp);
+      FlutterSecureStorage.setMockInitialValues({
+        AuthService.tokenKey: token,
+        AuthService.userKey: jsonEncode({
+          'id': 'usr_ain_0001',
+          'nama': 'Ain',
+          'email': 'ain@noteku.com',
+        }),
+      });
+      http.Request? captured;
+      final service = AuthService(
+        baseUrl: 'http://api.noteku.test',
+        client: MockClient((request) async {
+          captured = request;
+          throw http.ClientException('offline saat logout');
+        }),
+      );
+
+      await service.logout();
+
+      expect(captured, isNotNull);
+      expect(captured!.method, 'POST');
+      expect(
+        captured!.url.toString(),
+        'http://api.noteku.test/v1/auth/logout',
+      );
+      final authHeader = captured!.headers.entries
+          .firstWhere((entry) => entry.key.toLowerCase() == 'authorization')
+          .value;
+      expect(authHeader, 'Bearer $token');
+      expect(await service.getToken(), isNull);
+      expect(await service.getStoredUser(), isNull);
     });
   });
 }

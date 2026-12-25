@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/remote_config_provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_info.dart';
 import '../../../core/updater/update_service.dart';
+import '../../../core/widgets/server_status_badge.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../flashcards/presentation/flashcards_screen.dart';
@@ -248,8 +250,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _showAbout() async {
     final releaseNotes =
         ref.read(remoteConfigProvider).content.releaseNotes.trim();
-    var versionName = '1.0.0';
-    var versionCode = 1;
+    var versionName = AppInfo.versionName;
+    var versionCode = AppInfo.versionCode;
     try {
       final info = await UpdateService.instance.currentVersionInfo();
       versionName = info.versionName;
@@ -366,9 +368,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final authState = ref.watch(authProvider);
     final profileAsync = ref.watch(profileProvider);
     final user = profileAsync.valueOrNull;
-    final name = user?.nama ?? 'Ain';
-    final email = user?.email ?? 'ain@gmail.com';
-    final initial = user?.initial ?? 'A';
+    // Signed-in accounts show the server account; guests keep the local
+    // profile so offline mode still works.
+    final authUser =
+        authState.isAuthenticated && !authState.isGuest ? authState.user : null;
+    final name = authUser?.nama ?? user?.nama ?? 'Ain';
+    final email = authUser?.email ?? user?.email ?? 'ain@gmail.com';
+    final initial = authUser?.initial ?? user?.initial ?? 'A';
     final profileLoading = profileAsync.isLoading && !profileAsync.hasValue;
 
     return Scaffold(
@@ -384,6 +390,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: 12),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: ServerStatusBadge(),
             ),
             const SizedBox(height: 18),
             _buildProfileCard(theme, name, email, initial, profileLoading),
@@ -443,7 +454,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: Icons.style_outlined,
                   color: AppColors.primary,
                   title: 'Flashcard',
-                  subtitle: 'Kelola kartu tanya-jawab',
+                  subtitle: 'Kelola kartu manual atau buat dengan AI',
                   onTap: _openFlashcards,
                 ),
                 _SettingsTile(
@@ -499,7 +510,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: Icons.info_outline_rounded,
                   color: AppColors.teal,
                   title: 'Tentang NoteKu',
-                  subtitle: 'Versi 1.0.0 • Offline-first',
+                  subtitle: 'Versi ${AppInfo.versionName} • Offline-first',
                   onTap: _showAbout,
                 ),
               ],
@@ -527,7 +538,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'NoteKu v1.0.0',
+                    'NoteKu v${AppInfo.versionName}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 11,
                       color: theme.colorScheme.onSurfaceVariant.withValues(

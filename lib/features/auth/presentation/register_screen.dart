@@ -49,7 +49,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     setState(() => _submitting = true);
     await ref.read(authProvider.notifier).register(
           _namaController.text.trim(),
-          _emailController.text.trim(),
+          _emailController.text.trim().toLowerCase(),
           _passwordController.text,
         );
     // Registration logs in automatically (`status == authenticated`). Return
@@ -74,6 +74,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final baseTheme = AppTheme.light;
 
     return PopScope(
+      canPop: !_submitting,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) ref.read(authProvider.notifier).clearError();
       },
@@ -154,6 +155,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               const SizedBox(height: 22),
                               TextFormField(
                                 controller: _namaController,
+                                enabled: !_submitting,
                                 textInputAction: TextInputAction.next,
                                 textCapitalization: TextCapitalization.words,
                                 autofillHints: const [AutofillHints.name],
@@ -167,8 +169,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 ),
                                 onChanged: (_) => _clearError(),
                                 validator: (value) {
-                                  if ((value ?? '').trim().isEmpty) {
+                                  final nama = (value ?? '').trim();
+                                  if (nama.isEmpty) {
                                     return 'Nama wajib diisi';
+                                  }
+                                  if (nama.length > 80) {
+                                    return 'Nama maksimal 80 karakter';
                                   }
                                   return null;
                                 },
@@ -176,8 +182,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               const SizedBox(height: 14),
                               TextFormField(
                                 controller: _emailController,
+                                enabled: !_submitting,
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
+                                autocorrect: false,
                                 autofillHints: const [AutofillHints.email],
                                 style:
                                     const TextStyle(color: AppColors.textDark),
@@ -192,6 +200,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                   if (email.isEmpty) {
                                     return 'Email wajib diisi';
                                   }
+                                  if (email.length > 254) {
+                                    return 'Email terlalu panjang';
+                                  }
                                   if (!_emailPattern.hasMatch(email)) {
                                     return 'Format email tidak valid';
                                   }
@@ -201,6 +212,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               const SizedBox(height: 14),
                               TextFormField(
                                 controller: _passwordController,
+                                enabled: !_submitting,
                                 obscureText: _obscurePassword,
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const [
@@ -238,12 +250,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                   if (password.length < 6) {
                                     return 'Password minimal 6 karakter';
                                   }
+                                  if (password.length > 128) {
+                                    return 'Password maksimal 128 karakter';
+                                  }
                                   return null;
                                 },
                               ),
                               const SizedBox(height: 14),
                               TextFormField(
                                 controller: _confirmController,
+                                enabled: !_submitting,
                                 obscureText: _obscureConfirm,
                                 textInputAction: TextInputAction.done,
                                 style:

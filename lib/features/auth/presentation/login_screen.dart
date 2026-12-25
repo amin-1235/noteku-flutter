@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/noteku_logo.dart';
+import '../../../core/widgets/server_status_badge.dart';
 import '../data/auth_provider.dart';
 import 'register_screen.dart';
 
@@ -45,7 +46,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // On success the auth state becomes `authenticated`; the root
     // `UpdateGate` reacts to that state and swaps this screen for `MainShell`.
     await ref.read(authProvider.notifier).login(
-          _emailController.text.trim(),
+          _emailController.text.trim().toLowerCase(),
           _passwordController.text,
         );
     if (!mounted) return;
@@ -113,7 +114,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const Center(
                             child: NoteKuLogo(size: 78),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 12),
+                          const Center(child: ServerStatusBadge()),
+                          const SizedBox(height: 18),
                           Container(
                             padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
                             decoration: BoxDecoration(
@@ -158,8 +161,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 const SizedBox(height: 22),
                                 TextFormField(
                                   controller: _emailController,
+                                  enabled: !_submitting,
                                   keyboardType: TextInputType.emailAddress,
                                   textInputAction: TextInputAction.next,
+                                  autocorrect: false,
                                   autofillHints: const [AutofillHints.email],
                                   style: const TextStyle(
                                     color: AppColors.textDark,
@@ -177,6 +182,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     if (email.isEmpty) {
                                       return 'Email wajib diisi';
                                     }
+                                    if (email.length > 254) {
+                                      return 'Email terlalu panjang';
+                                    }
                                     if (!_emailPattern.hasMatch(email)) {
                                       return 'Format email tidak valid';
                                     }
@@ -186,6 +194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 const SizedBox(height: 14),
                                 TextFormField(
                                   controller: _passwordController,
+                                  enabled: !_submitting,
                                   obscureText: _obscurePassword,
                                   textInputAction: TextInputAction.done,
                                   autofillHints: const [AutofillHints.password],

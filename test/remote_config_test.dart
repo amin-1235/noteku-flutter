@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noteku_app/core/config/remote_config_provider.dart';
 import 'package:noteku_app/core/config/remote_config_service.dart';
+import 'package:noteku_app/core/config/server_status.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -18,9 +19,11 @@ void main() {
         'flashcardFlip': false,
         'reminderV2': true,
         'darkModeDefault': true,
+        'aiGeneration': false,
       },
       'defaults': {
         'quizQuestionCount': 15,
+        'aiFlashcardCount': 8,
         'reminderTime': '20:30',
         'maxMaterials': 12,
       },
@@ -37,7 +40,9 @@ void main() {
     expect(config.features.flashcardFlip, isFalse);
     expect(config.features.reminderV2, isTrue);
     expect(config.features.darkModeDefault, isTrue);
+    expect(config.features.aiGeneration, isFalse);
     expect(config.defaults.quizQuestionCount, 15);
+    expect(config.defaults.aiFlashcardCount, 8);
     expect(config.defaults.reminderTime, '20:30');
     expect(config.defaults.maxMaterials, 12);
     expect(config.content.welcomeMessage, 'Halo Ain!');
@@ -211,5 +216,51 @@ void main() {
     expect(notifier.state.features.quizFromPdf, isFalse);
     expect(notifier.state.content.welcomeMessage, 'Tetap dari cache');
     expect(prefs.getString('remote_config'), isNotNull);
+  });
+
+  test('refresh menandai status server terhubung saat config berhasil diambil',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final service = RemoteConfigService(
+      preferences: prefs,
+      client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'configVersion': 2,
+              'features': {'aiGeneration': true}
+            }),
+            200,
+          )),
+    );
+    final status = ServerStatusNotifier();
+    final notifier = RemoteConfigNotifier(service, serverStatus: status);
+    addTearDown(notifier.dispose);
+    addTearDown(status.dispose);
+
+    expect(status.state, ServerConnectionStatus.checking);
+    await notifier.refresh();
+
+    expect(status.state, ServerConnectionStatus.connected);
+    expect(notifier.state.configVersion, 2);
+    expect(notifier.state.features.aiGeneration, isTrue);
+  });
+
+  test('refresh menandai status server offline saat koneksi gagal', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final service = RemoteConfigService(
+      preferences: prefs,
+      client: MockClient((_) async {
+        throw http.ClientException('offline');
+      }),
+    );
+    final status = ServerStatusNotifier()..markConnected();
+    final notifier = RemoteConfigNotifier(service, serverStatus: status);
+    addTearDown(notifier.dispose);
+    addTearDown(status.dispose);
+
+    await notifier.refresh();
+
+    expect(status.state, ServerConnectionStatus.offline);
   });
 }

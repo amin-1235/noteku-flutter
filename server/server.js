@@ -4,11 +4,15 @@
  * Server API NoteKu (tanpa dependensi npm; bcryptjs di-vendor di ./vendor).
  *
  * Endpoint:
- *   GET  /v1/health          -> { status: 'ok' } (alias: /health)
+ *   GET  /v1/health          -> status server, versi, dan status AI
  *   GET  /v1/config          -> konfigurasi aplikasi dari api/data/config.json
  *   POST /v1/auth/login      -> { email, password } => { token, user }
  *   POST /v1/auth/register   -> { nama, email, password } => { token, user }
- *   GET  /v1/version         -> manifest rilis dari version.json (updater lama)
+ *   GET  /v1/auth/me         -> validasi token Bearer => { user }
+ *   PUT  /v1/auth/profile    -> perbarui nama/email akun (Bearer) => { user }
+ *   POST /v1/auth/logout     -> { ok: true } (token JWT bersifat stateless)
+ *   POST /v1/ai/generate     -> buat kuis/flashcard dengan AI (fallback lokal)
+ *   GET  /v1/version         -> manifest rilis dari version.json
  *   GET  /apk/<file>.apk     -> mengirim APK dari folder ./apk
  *
  * Data pengguna dan config dapat diubah langsung di:
@@ -17,7 +21,8 @@
  * (default lokal: ./api/data, atau set NOTEKU_DATA_DIR).
  *
  * Jalankan di belakang reverse proxy TLS (Nginx/Caddy) untuk produksi dan
- * set JWT_SECRET ke string acak yang panjang.
+ * set JWT_SECRET ke string acak yang panjang. Untuk mengaktifkan AI, set
+ * NOTEKU_AI_API_KEY (lihat server/lib/ai.js).
  */
 
 const http = require('node:http');
@@ -25,6 +30,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const bcrypt = require('./vendor/bcrypt.js');
+const {
+  AttemptLimiter,
+  clientIp,
+  extractBearer,
+  signJwt,
+  verifyJwt,
+} = require('./lib/security.js');
+const {
+  AiError,
+  generateStudyItems,
+  getAiStatus,
+} = require('./lib/ai.js');
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -36,7 +53,8 @@ const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const VERSION_FILE = path.join(ROOT, 'version.json');
 const APK_DIR = path.join(ROOT, 'apk');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'noteku-dev-secret-ganti-di-produksi';
+const DEFAULT_JWT_SECRET = 'noteku-dev-secret-ganti-di-produksi';
+const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
 const parsedTtl = Number.parseInt(process.env.JWT_TTL_SECONDS || '2592000', 10);
 const JWT_TTL_SECONDS = Number.isFinite(parsedTtl) && parsedTtl > 0
   ? parsedTtl
@@ -44,6 +62,20 @@ const JWT_TTL_SECONDS = Number.isFinite(parsedTtl) && parsedTtl > 0
 
 const MAX_BODY_BYTES = 64 * 1024;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+let APP_VERSION = '1.2.0';
+try {
+  const manifest = JSON.parse(fs.readFileSync(VERSION_FILE, 'utf8'));
+  if (manifest && typeof manifest.versionName === 'string') {
+    APP_VERSION = manifest.versionName;
+  }
+} catch {
+  // version.json opsional untuk health check.
+}
+
+const loginLimiter = new AttemptLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const registerLimiter = new AttemptLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
+const aiLimiter = new AttemptLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -56,7 +88,7 @@ class HttpError extends Error {
 function applyCommonHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, HEAD, OPTIONS');
 }
 
 function sendJson(res, statusCode, payload) {
@@ -117,7 +149,7 @@ function publicUser(user) {
 
 let usersLock = Promise.resolve();
 
-/** Serializes register requests so two concurrent signups cannot overwrite. */
+/** Serializes register/profile requests so concurrent writes cannot overwrite. */
 function withUsersLock(task) {
   const next = usersLock.then(task, task);
   usersLock = next.then(
@@ -150,24 +182,45 @@ async function saveUsers(users) {
 }
 
 function signToken(user) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const payload = {
-    sub: user.id,
-    email: user.email,
-    nama: user.nama,
-    iat: now,
-    exp: now + JWT_TTL_SECONDS,
-  };
-  const encodedHeader = Buffer.from(JSON.stringify(header), 'utf8')
-    .toString('base64url');
-  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8')
-    .toString('base64url');
-  const signature = crypto
-    .createHmac('sha256', JWT_SECRET)
-    .update(`${encodedHeader}.${encodedPayload}`)
-    .digest('base64url');
-  return `${encodedHeader}.${encodedPayload}.${signature}`;
+  return signJwt(
+    { sub: user.id, email: user.email, nama: user.nama },
+    JWT_SECRET,
+    JWT_TTL_SECONDS,
+  );
+}
+
+function verifyPassword(password, hash) {
+  if (typeof hash !== 'string' || hash.length === 0) return false;
+  try {
+    return bcrypt.compareSync(password, hash);
+  } catch {
+    return false;
+  }
+}
+
+/** Mengembalikan user dari token Bearer yang valid dan masih terdaftar. */
+async function authenticate(req) {
+  const token = extractBearer(req);
+  if (!token) return null;
+  const payload = verifyJwt(token, JWT_SECRET);
+  if (!payload || typeof payload.sub !== 'string') return null;
+  const users = await loadUsers();
+  const user = users.find((item) => item && item.id === payload.sub);
+  return user || null;
+}
+
+function requireAuthMessage() {
+  return new HttpError(401, 'Sesi berakhir. Silakan masuk kembali.');
+}
+
+async function handleHealth(req, res) {
+  sendJson(res, 200, {
+    status: 'ok',
+    service: 'noteku-api',
+    version: APP_VERSION,
+    time: new Date().toISOString(),
+    ai: getAiStatus(),
+  });
 }
 
 async function handleConfig(req, res) {
@@ -199,17 +252,27 @@ async function handleLogin(req, res) {
   const email = normalizeEmail(body.email);
   const password = typeof body.password === 'string' ? body.password : '';
   if (!email) throw new HttpError(400, 'Email wajib diisi.');
+  if (!EMAIL_PATTERN.test(email)) throw new HttpError(400, 'Format email tidak valid.');
   if (!password) throw new HttpError(400, 'Password wajib diisi.');
+
+  const limitKey = `${clientIp(req)}|${email}`;
+  const limit = loginLimiter.check(limitKey);
+  if (limit.blocked) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    const minutes = Math.max(1, Math.ceil(limit.retryAfterSeconds / 60));
+    throw new HttpError(
+      429,
+      `Terlalu banyak percobaan masuk. Coba lagi dalam ${minutes} menit.`,
+    );
+  }
 
   const users = await loadUsers();
   const user = users.find((item) => normalizeEmail(item.email) === email);
-  if (!user || typeof user.passwordHash !== 'string') {
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    loginLimiter.fail(limitKey);
     throw new HttpError(401, 'Email atau password salah.');
   }
-  const valid = bcrypt.compareSync(password, user.passwordHash);
-  if (!valid) {
-    throw new HttpError(401, 'Email atau password salah.');
-  }
+  loginLimiter.reset(limitKey);
   sendJson(res, 200, {
     token: signToken(user),
     user: publicUser(user),
@@ -226,7 +289,9 @@ async function handleRegister(req, res) {
   const password = typeof body.password === 'string' ? body.password : '';
 
   if (!nama) throw new HttpError(400, 'Nama wajib diisi.');
+  if (nama.length > 80) throw new HttpError(400, 'Nama maksimal 80 karakter.');
   if (!EMAIL_PATTERN.test(email)) throw new HttpError(400, 'Format email tidak valid.');
+  if (email.length > 254) throw new HttpError(400, 'Email terlalu panjang.');
   if (password.length < 6) {
     throw new HttpError(400, 'Password minimal 6 karakter.');
   }
@@ -234,27 +299,121 @@ async function handleRegister(req, res) {
     throw new HttpError(400, 'Password maksimal 128 karakter.');
   }
 
-  const result = await withUsersLock(async () => {
-    const users = await loadUsers();
-    if (users.some((item) => normalizeEmail(item.email) === email)) {
-      throw new HttpError(409, 'Email sudah terdaftar. Silakan masuk.');
+  const ip = clientIp(req);
+  const limit = registerLimiter.check(ip);
+  if (limit.blocked) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    throw new HttpError(
+      429,
+      'Terlalu banyak pendaftaran dari perangkat ini. Coba lagi nanti.',
+    );
+  }
+
+  let result;
+  try {
+    result = await withUsersLock(async () => {
+      const users = await loadUsers();
+      if (users.some((item) => normalizeEmail(item.email) === email)) {
+        throw new HttpError(409, 'Email sudah terdaftar. Silakan masuk.');
+      }
+      const user = {
+        id: `u_${crypto.randomBytes(8).toString('hex')}`,
+        nama,
+        email,
+        passwordHash: bcrypt.hashSync(password, 10),
+        createdAt: new Date().toISOString(),
+      };
+      users.push(user);
+      await saveUsers(users);
+      return user;
+    });
+  } catch (error) {
+    if (error instanceof HttpError && error.statusCode === 409) {
+      registerLimiter.fail(ip);
     }
-    const user = {
-      id: `u_${crypto.randomBytes(8).toString('hex')}`,
-      nama,
-      email,
-      passwordHash: bcrypt.hashSync(password, 10),
-      createdAt: new Date().toISOString(),
-    };
-    users.push(user);
-    await saveUsers(users);
-    return user;
-  });
+    throw error;
+  }
 
   sendJson(res, 200, {
     token: signToken(result),
     user: publicUser(result),
   });
+}
+
+async function handleMe(req, res) {
+  const user = await authenticate(req);
+  if (!user) throw requireAuthMessage();
+  sendJson(res, 200, { user: publicUser(user) });
+}
+
+async function handleLogout(req, res) {
+  // JWT bersifat stateless; klien menghapus token dari penyimpanan aman.
+  sendJson(res, 200, { ok: true, message: 'Berhasil keluar.' });
+}
+
+async function handleProfile(req, res) {
+  const current = await authenticate(req);
+  if (!current) throw requireAuthMessage();
+
+  const body = await readJsonBody(req);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'Data profil wajib diisi.');
+  }
+  const nama = typeof body.nama === 'string' ? body.nama.trim() : '';
+  const email = normalizeEmail(body.email);
+  if (!nama) throw new HttpError(400, 'Nama wajib diisi.');
+  if (nama.length > 80) throw new HttpError(400, 'Nama maksimal 80 karakter.');
+  if (!EMAIL_PATTERN.test(email)) throw new HttpError(400, 'Format email tidak valid.');
+  if (email.length > 254) throw new HttpError(400, 'Email terlalu panjang.');
+
+  const updated = await withUsersLock(async () => {
+    const users = await loadUsers();
+    const index = users.findIndex((item) => item && item.id === current.id);
+    if (index < 0) throw requireAuthMessage();
+    const duplicate = users.some(
+      (item, i) => i !== index && normalizeEmail(item.email) === email,
+    );
+    if (duplicate) {
+      throw new HttpError(409, 'Email sudah digunakan akun lain.');
+    }
+    users[index] = { ...users[index], nama, email };
+    await saveUsers(users);
+    return users[index];
+  });
+
+  sendJson(res, 200, { user: publicUser(updated) });
+}
+
+async function handleAi(req, res) {
+  // Token opsional: bila dikirim harus valid; tamu online tetap boleh memakai AI.
+  if (req.headers.authorization) {
+    const user = await authenticate(req);
+    if (!user) throw requireAuthMessage();
+  }
+
+  const ip = clientIp(req);
+  const limit = aiLimiter.check(ip);
+  if (limit.blocked) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    throw new HttpError(
+      429,
+      'Terlalu banyak permintaan AI. Coba lagi beberapa saat lagi.',
+    );
+  }
+  aiLimiter.fail(ip);
+
+  const body = await readJsonBody(req);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'Permintaan AI tidak valid.');
+  }
+  const result = await generateStudyItems({
+    type: body.type,
+    text: body.text,
+    count: body.count,
+    title: body.title,
+    course: body.course,
+  });
+  sendJson(res, 200, result);
 }
 
 function handleVersion(req, res) {
@@ -365,7 +524,7 @@ async function handleRequest(req, res) {
 
   if (pathname === '/v1/health' || pathname === '/v1/health/' || pathname === '/health') {
     if (!isGet) return methodNotAllowed(res, 'GET, HEAD');
-    sendJson(res, 200, { status: 'ok' });
+    await handleHealth(req, res);
     return;
   }
 
@@ -384,6 +543,32 @@ async function handleRequest(req, res) {
   if (pathname === '/v1/auth/register' || pathname === '/v1/auth/register/') {
     if (req.method !== 'POST') return methodNotAllowed(res, 'POST');
     await handleRegister(req, res);
+    return;
+  }
+
+  if (pathname === '/v1/auth/me' || pathname === '/v1/auth/me/') {
+    if (!isGet) return methodNotAllowed(res, 'GET, HEAD');
+    await handleMe(req, res);
+    return;
+  }
+
+  if (pathname === '/v1/auth/profile' || pathname === '/v1/auth/profile/') {
+    if (req.method !== 'PUT' && req.method !== 'POST') {
+      return methodNotAllowed(res, 'PUT, POST');
+    }
+    await handleProfile(req, res);
+    return;
+  }
+
+  if (pathname === '/v1/auth/logout' || pathname === '/v1/auth/logout/') {
+    if (req.method !== 'POST') return methodNotAllowed(res, 'POST');
+    await handleLogout(req, res);
+    return;
+  }
+
+  if (pathname === '/v1/ai/generate' || pathname === '/v1/ai/generate/') {
+    if (req.method !== 'POST') return methodNotAllowed(res, 'POST');
+    await handleAi(req, res);
     return;
   }
 
@@ -408,7 +593,7 @@ const server = http.createServer((req, res) => {
       res.destroy();
       return;
     }
-    if (error instanceof HttpError) {
+    if (error instanceof HttpError || error instanceof AiError) {
       sendJson(res, error.statusCode, { message: error.message });
       return;
     }
@@ -417,11 +602,29 @@ const server = http.createServer((req, res) => {
   });
 });
 
+server.on('error', (error) => {
+  if (error && error.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} sudah digunakan. Hentikan proses lain atau atur PORT.`);
+  } else {
+    console.error('Server gagal berjalan:', error);
+  }
+  process.exit(1);
+});
+
 server.listen(PORT, HOST, () => {
+  if (JWT_SECRET === DEFAULT_JWT_SECRET) {
+    console.warn(
+      'PERINGATAN: JWT_SECRET belum diatur. Gunakan JWT_SECRET acak di produksi.',
+    );
+  }
+  const ai = getAiStatus();
   console.log(`NoteKu API server berjalan di http://${HOST}:${PORT}`);
   console.log(`  GET  /v1/config         -> ${CONFIG_FILE}`);
   console.log(`  POST /v1/auth/login     (pengguna: ${USERS_FILE})`);
   console.log(`  POST /v1/auth/register`);
+  console.log(`  GET  /v1/auth/me        (validasi token)`);
+  console.log(`  PUT  /v1/auth/profile   (ubah nama/email)`);
+  console.log(`  POST /v1/ai/generate    (AI: ${ai.configured ? `aktif, model ${ai.model}` : 'belum dikonfigurasi, memakai fallback lokal'})`);
   console.log(`  GET  /v1/health`);
   console.log(`  GET  /v1/version        -> ${VERSION_FILE}`);
   console.log(`  GET  /apk/<file>        -> ${APK_DIR}`);

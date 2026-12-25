@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/remote_config_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../shared/models/course.dart';
 import '../../../shared/models/flashcard.dart';
 import '../../../shared/providers/app_providers.dart';
+import 'ai_flashcards_screen.dart';
 
 /// Flashcard library: browse, create/edit/delete cards, and start a review
 /// session where cards are flipped to reveal the answer.
@@ -72,6 +74,19 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
     }
   }
 
+  Future<void> _openAiGenerator() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AiFlashcardsScreen(initialCourseId: _selectedCourseId),
+      ),
+    );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Flashcard AI berhasil dibuat')),
+      );
+    }
+  }
+
   Future<void> _confirmDelete(Flashcard flashcard) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -126,6 +141,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
     final cardsAsync = ref.watch(flashcardsProvider);
     final courses = ref.watch(coursesProvider).valueOrNull ?? const <Course>[];
     final allCards = cardsAsync.valueOrNull ?? const <Flashcard>[];
+    final aiEnabled = ref.watch(remoteConfigProvider).features.aiGeneration;
 
     final activeCourseId = courses.any((c) => c.id == _selectedCourseId)
         ? _selectedCourseId
@@ -185,8 +201,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
                   ),
                   const SizedBox(width: 10),
                   FilledButton.icon(
-                    onPressed:
-                        cards.isEmpty ? null : () => _startReview(cards),
+                    onPressed: cards.isEmpty ? null : () => _startReview(cards),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 42),
                       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -198,7 +213,14 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            if (aiEnabled) ...[
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _AiFlashcardBanner(onTap: _openAiGenerator),
+              ),
+            ],
+            const SizedBox(height: 14),
             if (courses.isNotEmpty)
               SizedBox(
                 height: 36,
@@ -254,9 +276,10 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
                                 ? 'Belum ada flashcard'
                                 : 'Belum ada flashcard di mata kuliah ini',
                             message:
-                                'Buat kartu tanya-jawab untuk istilah, rumus, '
-                                'atau konsep yang sulit diingat. Ketuk kartu saat '
-                                'review untuk melihat jawabannya.',
+                                'Buat kartu manual untuk istilah, rumus, atau '
+                                'konsep yang sulit diingat, atau pilih PDF lewat '
+                                'tombol “Buat Flashcard dengan AI” di atas. '
+                                'Ketuk kartu saat review untuk melihat jawabannya.',
                             actionLabel: activeCourseId == null
                                 ? 'Buat Flashcard Pertama'
                                 : 'Buat Flashcard',
@@ -317,8 +340,8 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
                                       card.question,
                                       maxLines: 3,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
                                         fontSize: 14.5,
                                         height: 1.35,
                                       ),
@@ -328,10 +351,10 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
                                       'Jawaban: ${card.answer}',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                        color: theme
-                                            .colorScheme.onSurfaceVariant,
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                     const SizedBox(height: 8),
@@ -344,8 +367,7 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
                                         color: accent.withValues(
                                           alpha: isDark ? 0.22 : 0.12,
                                         ),
-                                        borderRadius:
-                                            BorderRadius.circular(99),
+                                        borderRadius: BorderRadius.circular(99),
                                       ),
                                       child: Text(
                                         card.courseName ?? 'Umum',
@@ -423,6 +445,94 @@ class _FlashcardsScreenState extends ConsumerState<FlashcardsScreen> {
   }
 }
 
+class _AiFlashcardBanner extends StatelessWidget {
+  const _AiFlashcardBanner({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: AppColors.accent.withValues(alpha: isDark ? 0.32 : 0.5),
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.accent.withValues(alpha: isDark ? 0.2 : 0.28),
+                AppColors.pink.withValues(alpha: isDark ? 0.16 : 0.1),
+              ],
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.accent, AppColors.pink],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.auto_awesome_rounded,
+                  color: Colors.white,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Buat Flashcard dengan AI',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Pilih PDF materi, AI menyusun kartu tanya-jawab',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 11.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.arrow_forward_rounded,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CourseFilterPill extends StatelessWidget {
   const _CourseFilterPill({
     required this.label,
@@ -459,9 +569,8 @@ class _CourseFilterPill extends StatelessWidget {
           child: Text(
             label,
             style: theme.textTheme.labelMedium?.copyWith(
-              color: selected
-                  ? Colors.white
-                  : theme.colorScheme.onSurfaceVariant,
+              color:
+                  selected ? Colors.white : theme.colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -580,8 +689,7 @@ class _FlashcardFormSheetState extends ConsumerState<_FlashcardFormSheet> {
     final answer = _answerController.text.trim();
 
     setState(() {
-      _questionError =
-          question.isEmpty ? 'Pertanyaan wajib diisi' : null;
+      _questionError = question.isEmpty ? 'Pertanyaan wajib diisi' : null;
       _answerError = answer.isEmpty ? 'Jawaban wajib diisi' : null;
     });
     if (question.isEmpty || answer.isEmpty) return;
@@ -626,7 +734,8 @@ class _FlashcardFormSheetState extends ConsumerState<_FlashcardFormSheet> {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final contentBottom = (bottomInset > safeBottom ? bottomInset : safeBottom) + 20;
+    final contentBottom =
+        (bottomInset > safeBottom ? bottomInset : safeBottom) + 20;
     final courses = ref.watch(coursesProvider).valueOrNull ?? const <Course>[];
 
     // Keep the dropdown value valid if its course was deleted meanwhile.
@@ -641,9 +750,7 @@ class _FlashcardFormSheetState extends ConsumerState<_FlashcardFormSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.flashcard == null
-                  ? 'Flashcard Baru'
-                  : 'Ubah Flashcard',
+              widget.flashcard == null ? 'Flashcard Baru' : 'Ubah Flashcard',
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
@@ -827,8 +934,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            setState(() => _showAnswer = !_showAnswer),
+                        onTap: () => setState(() => _showAnswer = !_showAnswer),
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 260),
                           switchInCurve: Curves.easeOut,
@@ -854,9 +960,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(28),
                               border: Border.all(
-                                color: (_showAnswer
-                                        ? AppColors.green
-                                        : accent)
+                                color: (_showAnswer ? AppColors.green : accent)
                                     .withValues(alpha: 0.35),
                               ),
                               gradient: LinearGradient(
@@ -880,16 +984,14 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                                     vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: (_showAnswer
-                                            ? AppColors.green
-                                            : accent)
-                                        .withValues(alpha: 0.16),
+                                    color:
+                                        (_showAnswer ? AppColors.green : accent)
+                                            .withValues(alpha: 0.16),
                                     borderRadius: BorderRadius.circular(99),
                                   ),
                                   child: Text(
                                     _showAnswer ? 'JAWABAN' : 'PERTANYAAN',
-                                    style: theme.textTheme.labelSmall
-                                        ?.copyWith(
+                                    style: theme.textTheme.labelSmall?.copyWith(
                                       color: _showAnswer
                                           ? AppColors.green
                                           : accent,
@@ -929,8 +1031,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                                     Icon(
                                       Icons.touch_app_rounded,
                                       size: 15,
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
+                                      color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                     const SizedBox(width: 6),
                                     Flexible(
@@ -938,8 +1039,8 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                                         _showAnswer
                                             ? 'Ketuk kartu untuk kembali ke pertanyaan'
                                             : 'Ketuk kartu untuk melihat jawaban',
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
                                           color: theme
                                               .colorScheme.onSurfaceVariant,
                                         ),

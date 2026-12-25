@@ -1,8 +1,8 @@
 # NoteKu API Server (entrypoint mandiri)
 
-API Node.js untuk kebutuhan **auto update by data + login** NoteKu. Semua data
-disimpan sebagai berkas JSON sehingga bisa diubah di server tanpa membangun
-ulang APK.
+API Node.js (versi 1.2.0) untuk kebutuhan **auto update by data + login + AI**
+NoteKu. Semua data disimpan sebagai berkas JSON sehingga bisa diubah di server
+tanpa membangun ulang APK.
 
 > Server gabungan yang juga melayani `/v1/version` dan `/apk/*` tanpa dependensi
 > npm ada di `../server.js` dan membaca berkas data yang sama di folder
@@ -14,14 +14,25 @@ ulang APK.
 | --- | --- | --- | --- |
 | `POST` | `/v1/auth/login` | `{"email":"...","password":"..."}` | `200 {"token":"...","user":{"id","nama","email"}}` |
 | `POST` | `/v1/auth/register` | `{"nama":"...","email":"...","password":"..."}` | `200 {"token":"...","user":{"id","nama","email"}}` |
+| `GET` | `/v1/auth/me` | Header `Authorization: Bearer <token>` | `200 {"user":{"id","nama","email"}}` |
+| `PUT` | `/v1/auth/profile` | Header Bearer + `{"nama":"...","email":"..."}` | `200 {"user":{"id","nama","email"}}` |
+| `POST` | `/v1/auth/logout` | Header Bearer (opsional) | `200 {"ok":true,"message":"Berhasil keluar."}` |
+| `POST` | `/v1/ai/generate` | `{"type":"quiz"\|"flashcards","text":"...","count":5,"title":"...","course":"..."}` | `200 {"source":"ai"\|"fallback","model","items","warning"}` |
 | `GET` | `/v1/config` | – | `200` isi `data/config.json` |
-| `GET` | `/v1/version` | – | `200` isi `data/version.json` (opsional) |
-| `GET` | `/v1/health` | – | `200 {"status":"ok"}` |
+| `GET` | `/v1/version` | – | `200` isi `data/version.json` (versi 1.2.0, versionCode 2) |
+| `GET` | `/v1/health` | – | `200 {"status":"ok","version":"1.2.0","ai":{"configured","model","provider"}}` |
 
 - Password di-hash dengan **bcrypt** (`bcryptjs`, 10 rounds).
 - Token berupa **JWT HS256** (`node:crypto`) berisi `sub`, `nama`, `email`,
-  `iat`, dan `exp` (7 hari). Aplikasi Flutter memeriksa klaim `exp` sebelum
-  menganggap sesi masih berlaku.
+  `iat`, `exp`, dan `jti` (default 30 hari, atur `JWT_TTL_SECONDS`). Aplikasi
+  Flutter memeriksa klaim `exp` agar bisa dibuka offline, lalu memvalidasi sesi
+  ke `GET /v1/auth/me` saat online; `401` menghapus sesi lokal, sedangkan gagal
+  jaringan mempertahankan sesi.
+- Rate limit per IP: login 10 / 15 menit, register 20 / jam, AI 30 / 10 menit.
+- `POST /v1/ai/generate`: `type` `quiz`/`flashcards`, `text` 200–12.000
+  karakter, `count` 1–20. Server memanggil penyedia OpenAI-compatible dari
+  environment; jika belum dikonfigurasi/gagal, server memakai generator lokal
+  dengan `source: "fallback"` dan `warning`.
 - Respons error memakai `{"message":"..."}` dan pesan berbahasa Indonesia,
   misalnya `401 Email atau password salah.`, `409 Email sudah terdaftar.
   Silakan masuk.`, atau `400 Password minimal 6 karakter.`.
@@ -57,12 +68,21 @@ Variabel lingkungan:
 | `PORT` | `3000` | Port HTTP API |
 | `HOST` | `0.0.0.0` | Alamat bind |
 | `JWT_SECRET` | **wajib di produksi** | Kunci HMAC-SHA256 untuk menandatangani token |
+| `JWT_TTL_SECONDS` | `2592000` (30 hari) | Masa berlaku token |
 | `NOTEKU_DATA_DIR` | `./data` | Lokasi `config.json`, `users.json`, `version.json` |
+| `NOTEKU_AI_API_KEY` | – | API key AI (alias: `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`). Kosong = fallback lokal (kecuali base URL lokal). |
+| `NOTEKU_AI_BASE_URL` | mengikuti key; default `https://api.openai.com/v1` | Base URL OpenAI-compatible (OpenAI/Groq/OpenRouter/Gemini/Ollama `http://127.0.0.1:11434/v1`). |
+| `NOTEKU_AI_MODEL` | `gpt-4o-mini` (menyesuaikan penyedia) | Nama model AI. |
+| `NOTEKU_AI_TIMEOUT_MS` | `45000` | Batas waktu panggilan AI (minimal 1000 ms). |
 
 Contoh:
 
 ```bash
 JWT_SECRET="$(openssl rand -hex 32)" PORT=3000 npm start
+
+# dengan penyedia AI, mis. Groq
+NOTEKU_AI_API_KEY="gsk_..." NOTEKU_AI_MODEL="llama-3.3-70b-versatile" \
+  JWT_SECRET="$(openssl rand -hex 32)" PORT=3000 npm start
 ```
 
 Uji cepat:
@@ -78,28 +98,36 @@ curl -X POST http://127.0.0.1:3000/v1/auth/login \
 curl -X POST http://127.0.0.1:3000/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"nama":"Budi","email":"budi@kampus.ac.id","password":"rahasia123"}'
+
+# ganti <TOKEN> dengan token hasil login/register
+curl http://127.0.0.1:3000/v1/auth/me -H 'Authorization: Bearer <TOKEN>'
+curl -X POST http://127.0.0.1:3000/v1/ai/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"quiz","text":"<teks materi minimal 200 karakter>","count":5}'
 ```
 
 ## Konfigurasi data (`data/config.json`)
 
 ```json
 {
-  "configVersion": 1,
+  "configVersion": 2,
   "features": {
     "quizFromPdf": true,
     "flashcardFlip": true,
     "reminderV2": true,
-    "darkModeDefault": false
+    "darkModeDefault": false,
+    "aiGeneration": true
   },
   "defaults": {
     "quizQuestionCount": 10,
+    "aiFlashcardCount": 5,
     "reminderTime": "19:00",
     "maxMaterials": 50
   },
   "content": {
     "welcomeMessage": "Siap belajar hari ini?",
-    "bannerText": "Kuis Otomatis dari PDF!",
-    "releaseNotes": "..."
+    "bannerText": "Kuis & Flashcard Otomatis dengan AI!",
+    "releaseNotes": "Rilis 1.2.0: login lebih aman, indikator status server, serta pembuatan kuis dan flashcard dengan AI."
   },
   "ui": {
     "primaryColor": "#7C3AED",
@@ -113,7 +141,11 @@ Efek di aplikasi:
 - `features.quizFromPdf`: menampilkan/menyembunyikan pintu masuk kuis dari PDF
   (akses cepat Dashboard, banner kuis, tab Kuis, Upload Materi). Kuis yang
   sudah tersimpan tetap dapat dikerjakan.
+- `features.aiGeneration`: mengaktifkan tombol "Buat Kuis dengan AI" di setup
+  kuis dan banner "Buat Flashcard dengan AI". Bila `false`, kuis memakai
+  generator offline dan flashcard hanya dibuat manual.
 - `defaults.quizQuestionCount`: pilihan awal jumlah soal di layar setup kuis.
+- `defaults.aiFlashcardCount`: jumlah awal kartu pada layar flashcard AI.
 - `content.welcomeMessage`: subjudul sapaan di Dashboard.
 - `content.bannerText`: judul banner kuis di Dashboard/tab Kuis.
 - `content.releaseNotes`: catatan rilis di dialog Tentang.
@@ -123,7 +155,7 @@ Efek di aplikasi:
 Cara mengubah konfigurasi **tanpa membangun ulang APK**:
 
 1. Edit `data/config.json` (di deployment: `/var/www/noteku/api/data/config.json`).
-2. **Naikkan `configVersion`** (misalnya `1` → `2`). Aplikasi hanya menerapkan
+2. **Naikkan `configVersion`** (misalnya `2` → `3`). Aplikasi hanya menerapkan
    konfigurasi server yang `configVersion`-nya lebih besar dari yang tersimpan
    di perangkat (`SharedPreferences` key `remote_config`).
 3. Tidak perlu restart server; `GET /v1/config` membaca berkas setiap request.

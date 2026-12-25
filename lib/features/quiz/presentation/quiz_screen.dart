@@ -295,8 +295,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   Widget _buildBanner(ThemeData theme, String bannerText) {
     final title = bannerText.trim().isNotEmpty
         ? bannerText.trim()
-        : 'Kuis Otomatis dari PDF!';
-    const description = 'Upload materi, NoteKu yang bikin soal.';
+        : 'Kuis & Flashcard Otomatis dengan AI!';
+    const description =
+        'Upload materi, biarkan AI NoteKu menyusun soal untukmu.';
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(

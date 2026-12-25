@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/remote_config_provider.dart';
+import '../../../core/config/server_status.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../shared/models/course.dart';
 import '../../../shared/models/material.dart';
 import '../../../shared/models/quiz.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../ai/data/ai_service.dart';
 import '../domain/quiz_generator.dart';
 import 'quiz_play_screen.dart';
 
@@ -202,9 +204,42 @@ class _QuizSetupScreenState extends ConsumerState<QuizSetupScreen> {
     });
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final useAi = ref.read(remoteConfigProvider).features.aiGeneration;
+    final aiService = ref.read(aiServiceProvider);
+    final serverStatus = ref.read(serverStatusProvider.notifier);
     try {
-      final questions =
-          QuizGenerator.generate(_extractedText, count: targetCount);
+      List<QuizQuestion> questions;
+      String? infoMessage;
+
+      if (useAi) {
+        try {
+          final result = await aiService.generateQuiz(
+            text: _extractedText,
+            count: targetCount,
+            title: sourceName,
+          );
+          questions = result.items;
+          serverStatus.markConnected();
+          if (!result.usedAi) {
+            infoMessage = result.warning ??
+                'AI belum dikonfigurasi; kuis dibuat dengan generator lokal.';
+          }
+        } on AiGenerationException catch (error) {
+          if (!error.isOffline) rethrow;
+          // Offline-first: keep the quiz feature working with the on-device
+          // generator when the AI server cannot be reached.
+          serverStatus.markOffline();
+          questions = QuizGenerator.generate(
+            _extractedText,
+            count: targetCount,
+          );
+          infoMessage =
+              '${AiService.offlineMessage} Kuis dibuat dengan generator offline.';
+        }
+      } else {
+        questions = QuizGenerator.generate(_extractedText, count: targetCount);
+      }
+
       final quiz = await ref.read(quizDaoProvider).createQuiz(
             materialId: materialId,
             questions: questions,
@@ -222,6 +257,9 @@ class _QuizSetupScreenState extends ConsumerState<QuizSetupScreen> {
         _preparedMaterialId = null;
         _error = null;
       });
+      if (infoMessage != null) {
+        messenger.showSnackBar(SnackBar(content: Text(infoMessage)));
+      }
       if (actualCount < targetCount) {
         messenger.showSnackBar(
           SnackBar(
@@ -236,6 +274,11 @@ class _QuizSetupScreenState extends ConsumerState<QuizSetupScreen> {
               quizId: quiz.id!, title: title, totalSoal: actualCount),
         ),
       );
+    } on AiGenerationException catch (error) {
+      _setStateIfMounted(() {
+        _generating = false;
+        _error = error.message;
+      });
     } catch (error) {
       _setStateIfMounted(() {
         _generating = false;
@@ -434,13 +477,15 @@ class _QuizSetupScreenState extends ConsumerState<QuizSetupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Kuis Otomatis dari PDF',
+                  'Kuis Otomatis dengan AI',
                   style: theme.textTheme.titleSmall
                       ?.copyWith(fontWeight: FontWeight.w800, fontSize: 15),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Pilih materi PDF, NoteKu mengekstrak teks di perangkat lalu menyusun soal pilihan ganda untukmu.',
+                  'Pilih materi PDF, NoteKu mengekstrak teks di perangkat lalu '
+                  'menyusun soal pilihan ganda dengan AI. Saat offline, kuis '
+                  'tetap dibuat dengan generator lokal.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     height: 1.45,
@@ -512,9 +557,21 @@ class _QuizSetupScreenState extends ConsumerState<QuizSetupScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2.2),
                     )
-                  : const Icon(Icons.play_arrow_rounded, size: 21),
-              label:
-                  Text(_generating ? 'Menyusun soal...' : 'Buat & Mulai Kuis'),
+                  : Icon(
+                      ref.read(remoteConfigProvider).features.aiGeneration
+                          ? Icons.auto_awesome_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 20,
+                    ),
+              label: Text(
+                _generating
+                    ? (ref.read(remoteConfigProvider).features.aiGeneration
+                        ? 'AI sedang menyusun soal...'
+                        : 'Menyusun soal...')
+                    : (ref.read(remoteConfigProvider).features.aiGeneration
+                        ? 'Buat Kuis dengan AI'
+                        : 'Buat & Mulai Kuis'),
+              ),
             ),
           ] else ...[
             InputDecorator(

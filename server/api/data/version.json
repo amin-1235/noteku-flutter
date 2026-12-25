@@ -1,9 +1,9 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "apkUrl": "/apk/noteku-v1.0.0.apk",
-  "sha256": "7813f96f4a5044fed85d1cd0f34f18eea53f0dcad8ba57c0e33c3ec4dd7085de",
-  "releaseNotes": "Rilis perdana NoteKu: catatan offline, upload materi PDF, kuis otomatis, flashcard, pengingat belajar, dan pembaruan mandiri.",
+  "versionCode": 2,
+  "versionName": "1.2.0",
+  "apkUrl": "/apk/noteku-v1.2.0.apk",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "releaseNotes": "Rilis 1.2.0: login lebih aman (validasi sesi, rate limit, ubah profil), indikator status server, serta pembuatan kuis dan flashcard dengan AI.",
   "forceUpdate": false,
-  "fileSize": 62566240
+  "fileSize": 0
 }

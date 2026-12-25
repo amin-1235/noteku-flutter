@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../auth/data/auth_provider.dart';
+import '../../auth/data/auth_service.dart';
 
 /// Edit the local profile (name and email). Pops with `true` after saving.
 class ProfileEditScreen extends ConsumerStatefulWidget {
@@ -22,10 +24,13 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   @override
   void initState() {
     super.initState();
+    final auth = ref.read(authProvider);
+    final authUser = auth.isAuthenticated && !auth.isGuest ? auth.user : null;
     final user = ref.read(profileProvider).valueOrNull;
-    _nameController = TextEditingController(text: user?.nama ?? 'Ain');
+    _nameController =
+        TextEditingController(text: authUser?.nama ?? user?.nama ?? 'Ain');
     _emailController = TextEditingController(
-      text: user?.email ?? 'ain@gmail.com',
+      text: authUser?.email ?? user?.email ?? 'ain@gmail.com',
     );
   }
 
@@ -59,7 +64,35 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     if (name.isEmpty || !emailValid) return;
 
     setState(() => _saving = true);
+    final auth = ref.read(authProvider);
     try {
+      // Signed-in accounts are updated on the server first. Guests and
+      // offline sessions keep the edit locally.
+      if (auth.isAuthenticated && !auth.isGuest) {
+        try {
+          await ref.read(authProvider.notifier).updateProfile(
+                nama: name,
+                email: email,
+              );
+        } on AuthException catch (error) {
+          if (!mounted) return;
+          if (error.statusCode == 401) {
+            setState(() => _saving = false);
+            // Root UpdateGate swaps to LoginScreen; close this pushed route.
+            Navigator.of(context).popUntil((route) => route.isFirst);
+            return;
+          }
+          setState(() {
+            _saving = false;
+            if (error.statusCode == 409) _emailError = error.pesan;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.pesan)),
+          );
+          return;
+        }
+      }
+
       await ref.read(databaseHelperProvider).updateUser(
             nama: name,
             email: email,
@@ -196,8 +229,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Profil hanya tersimpan di perangkat ini dan tidak '
-                      'dikirim ke server mana pun.',
+                      'Profil akun disinkronkan ke server saat online. '
+                      'Data belajar tetap tersimpan lokal di perangkat ini.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
