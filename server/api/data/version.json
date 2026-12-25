@@ -2,8 +2,8 @@
   "versionCode": 2,
   "versionName": "1.2.0",
   "apkUrl": "/apk/noteku-v1.2.0.apk",
-  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sha256": "068d21cfa69e041dad74cbc4d36e599b158c6d95efe97d5e7c33e5fe93288379",
   "releaseNotes": "Rilis 1.2.0: login lebih aman (validasi sesi, rate limit, ubah profil), indikator status server, serta pembuatan kuis dan flashcard dengan AI.",
   "forceUpdate": false,
-  "fileSize": 0
+  "fileSize": 63327924
 }
