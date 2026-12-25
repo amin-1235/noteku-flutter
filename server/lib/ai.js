@@ -147,7 +147,7 @@ function getAiConfig(env = process.env) {
   baseUrl = baseUrl.replace(/\/+$/, '');
 
   let defaultModel = 'gpt-4o-mini';
-  if (baseUrl.includes('groq.com')) defaultModel = 'llama-3.3-70b-versatile';
+  if (baseUrl.includes('groq.com')) defaultModel = 'openai/gpt-oss-120b';
   else if (baseUrl.includes('openrouter.ai')) defaultModel = 'openai/gpt-4o-mini';
   else if (baseUrl.includes('generativelanguage.googleapis.com')) {
     defaultModel = 'gemini-2.0-flash';

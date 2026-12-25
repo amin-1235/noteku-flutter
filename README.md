@@ -249,8 +249,12 @@ kunci A–D) atau flashcard (tanya-jawab). Konfigurasikan lewat environment serv
 | --- | --- |
 | `NOTEKU_AI_API_KEY` | API key penyedia (alias `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`). |
 | `NOTEKU_AI_BASE_URL` | Base URL OpenAI-compatible; default mengikuti penyedia (`https://api.openai.com/v1`, Groq, OpenRouter, Gemini, atau Ollama lokal `http://127.0.0.1:11434/v1`). |
-| `NOTEKU_AI_MODEL` | Model AI (default `gpt-4o-mini`, atau model yang cocok dengan penyedia). |
+| `NOTEKU_AI_MODEL` | Model AI (default `gpt-4o-mini`, `openai/gpt-oss-120b` untuk Groq, atau model yang cocok dengan penyedia). |
 | `NOTEKU_AI_TIMEOUT_MS` | Batas waktu panggilan AI (default 45000 ms). |
+
+Nilai tersebut bisa ditulis di `server/.env` (otomatis dimuat oleh server,
+lihat `server/.env.example`) atau lewat environment shell/systemd. Berkas
+`.env` diabaikan git; jangan pernah meng-commit API key.
 
 Bila AI belum dikonfigurasi atau gagal dihubungi, server tetap membalas `200`
 dengan `source: "fallback"`, `warning`, dan butir yang dibuat generator lokal.

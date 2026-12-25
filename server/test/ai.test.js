@@ -276,7 +276,7 @@ test('getAiConfig dan getAiStatus membaca variabel lingkungan', () => {
   const groq = getAiConfig({ GROQ_API_KEY: 'gsk_test' });
   assert.equal(groq.configured, true);
   assert.equal(groq.baseUrl, 'https://api.groq.com/openai/v1');
-  assert.equal(groq.model, 'llama-3.3-70b-versatile');
+  assert.equal(groq.model, 'openai/gpt-oss-120b');
 
   const ollama = getAiConfig({ NOTEKU_AI_BASE_URL: 'http://127.0.0.1:11434/v1' });
   assert.equal(ollama.configured, true);

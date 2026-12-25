@@ -75,13 +75,19 @@ Variabel lingkungan:
 | `NOTEKU_AI_MODEL` | `gpt-4o-mini` (menyesuaikan penyedia) | Nama model AI. |
 | `NOTEKU_AI_TIMEOUT_MS` | `45000` | Batas waktu panggilan AI (minimal 1000 ms). |
 
+Entrypoint ini otomatis memuat `../.env` (berkas `.env` bersama di folder
+`server/`, lihat `../.env.example`) lalu `./.env` bila ada. Variabel environment
+yang sudah diset tidak ditimpa; `.env` diabaikan git.
+
 Contoh:
 
 ```bash
 JWT_SECRET="$(openssl rand -hex 32)" PORT=3000 npm start
 
-# dengan penyedia AI, mis. Groq
-NOTEKU_AI_API_KEY="gsk_..." NOTEKU_AI_MODEL="llama-3.3-70b-versatile" \
+# dengan penyedia AI, mis. Groq (bisa juga ditulis di ../.env)
+NOTEKU_AI_API_KEY="gsk_..." \
+  NOTEKU_AI_BASE_URL="https://api.groq.com/openai/v1" \
+  NOTEKU_AI_MODEL="openai/gpt-oss-120b" \
   JWT_SECRET="$(openssl rand -hex 32)" PORT=3000 npm start
 ```
 

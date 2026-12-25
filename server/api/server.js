@@ -45,6 +45,12 @@ const {
   generateStudyItems,
   getAiStatus,
 } = require('../lib/ai.js');
+const { loadEnvFile } = require('../lib/env.js');
+
+// Muat konfigurasi bersama (server/.env) lalu server/api/.env bila ada.
+// Variabel environment yang sudah diset tidak ditimpa.
+loadEnvFile(path.join(__dirname, '..', '.env'));
+loadEnvFile(path.join(__dirname, '.env'));
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';

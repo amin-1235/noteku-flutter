@@ -78,11 +78,24 @@ Variabel lingkungan:
 | `NOTEKU_AI_MODEL` | `gpt-4o-mini` (menyesuaikan penyedia) | Nama model AI. |
 | `NOTEKU_AI_TIMEOUT_MS` | `45000` | Batas waktu panggilan ke penyedia AI (minimal 1000 ms). |
 
-Contoh aktivasi AI dengan Groq:
+Server otomatis memuat `server/.env` bila ada (format `KEY=VALUE`, lihat
+`server/.env.example`); variabel environment shell/systemd yang sudah diset
+tidak ditimpa. Berkas `.env` diabaikan git sehingga aman untuk menyimpan API key.
+
+Contoh isi `server/.env` untuk Groq:
+
+```dotenv
+NOTEKU_AI_API_KEY=gsk_...
+NOTEKU_AI_BASE_URL=https://api.groq.com/openai/v1
+NOTEKU_AI_MODEL=openai/gpt-oss-120b
+```
+
+Atau langsung lewat environment saat menjalankan server:
 
 ```bash
 NOTEKU_AI_API_KEY="gsk_..." \
-NOTEKU_AI_MODEL="llama-3.3-70b-versatile" \
+NOTEKU_AI_BASE_URL="https://api.groq.com/openai/v1" \
+NOTEKU_AI_MODEL="openai/gpt-oss-120b" \
 JWT_SECRET="$(openssl rand -hex 32)" \
 node server.js
 ```
