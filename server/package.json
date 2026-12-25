@@ -1,0 +1,13 @@
+{
+  "name": "noteku-update-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server pembaruan mandiri NoteKu: GET /v1/version dan unduhan APK.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

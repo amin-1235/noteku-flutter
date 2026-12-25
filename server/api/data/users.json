@@ -1,0 +1,18 @@
+{
+  "users": [
+    {
+      "id": "usr_ain_0001",
+      "nama": "Ain",
+      "email": "ain@noteku.com",
+      "passwordHash": "$2a$10$NYWB8.gzodLJmqMIrC.TseQYQUh.BDNaIP5jv/FrvLgB3jVzB0in.",
+      "createdAt": "2026-12-25T00:00:00.000Z"
+    },
+    {
+      "id": "u_5345998e08894c57",
+      "nama": "dndhdddd",
+      "email": "djdjdjd@gmail.com",
+      "passwordHash": "$2a$10$L/1PI7B790jHMm5EN3GsFep90KYZS7gQgLiSNWIdcMr875BGtC4ZS",
+      "createdAt": "2026-12-25T07:03:52.160Z"
+    }
+  ]
+}

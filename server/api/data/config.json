@@ -1,0 +1,23 @@
+{
+  "configVersion": 1,
+  "features": {
+    "quizFromPdf": true,
+    "flashcardFlip": true,
+    "reminderV2": true,
+    "darkModeDefault": false
+  },
+  "defaults": {
+    "quizQuestionCount": 10,
+    "reminderTime": "19:00",
+    "maxMaterials": 50
+  },
+  "content": {
+    "welcomeMessage": "Siap belajar hari ini?",
+    "bannerText": "Kuis Otomatis dari PDF!",
+    "releaseNotes": "Rilis 1.0.0: sinkronisasi konfigurasi dari server dan login akun NoteKu."
+  },
+  "ui": {
+    "primaryColor": "#7C3AED",
+    "showBanner": true
+  }
+}

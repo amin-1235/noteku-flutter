@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NoteKu memakai API_BASE_URL default http://10.0.2.2:3000 untuk pengembangan
+  lokal/emulator. Cleartext HTTP diizinkan agar APK dapat terhubung ke server
+  pengembangan di IP mana pun; untuk produksi gunakan HTTPS dan build dengan
+  dart-define=API_BASE_URL=https://api.domainanda.com.
+  Catatan keamanan: setel kembali cleartextTrafficPermitted="false" dan
+  usesCleartextTraffic="false" di AndroidManifest bila semua endpoint produksi
+  sudah HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

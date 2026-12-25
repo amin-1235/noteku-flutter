@@ -1,0 +1,9 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "/apk/noteku-v1.0.0.apk",
+  "sha256": "7813f96f4a5044fed85d1cd0f34f18eea53f0dcad8ba57c0e33c3ec4dd7085de",
+  "releaseNotes": "Rilis perdana NoteKu: catatan offline, upload materi PDF, kuis otomatis, flashcard, pengingat belajar, dan pembaruan mandiri.",
+  "forceUpdate": false,
+  "fileSize": 62566240
+}
